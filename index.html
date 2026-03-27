@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Minerva Admission</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 15px; display: flex; justify-content: center; }
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 450px; }
+        h2 { color: #1a73e8; text-align: center; margin-bottom: 5px; }
+        p.subtitle { text-align: center; color: #666; font-size: 14px; margin-bottom: 20px; }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #ddd; box-sizing: border-box; font-size: 16px; }
+        button { background: #1a73e8; color: white; border: none; font-weight: bold; cursor: pointer; margin-top: 15px; }
+        button:disabled { background: #ccc; }
+        .sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .sub-item { display: flex; align-items: center; background: #f9f9f9; padding: 8px; border: 1px solid #eee; border-radius: 6px; font-size: 14px; }
+        #res { text-align: center; font-weight: bold; margin-top: 15px; padding: 10px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Minerva Study Circle</h2>
+        <p class="subtitle">Student Registration Portal</p>
+        
+        <input id="name" placeholder="Student Full Name">
+        <input id="phone" type="number" placeholder="Mobile Number (10 Digits)">
+        
+        <label style="font-size: 14px; font-weight: bold;">Select Class:</label>
+        <select id="classSel" onchange="loadSubs()"><option value="">-- Loading Classes --</option></select>
+        
+        <div id="subArea" style="display:none; margin-top:15px;">
+            <label style="font-size: 14px; font-weight: bold;">Choose Subjects:</label>
+            <div id="subList" class="sub-grid"></div>
+        </div>
+        
+        <button onclick="submit()" id="subBtn">Submit Application</button>
+        <div id="res"></div>
+    </div>
+
+    <script>
+        // REPLACE THE LINK BELOW WITH YOUR GOOGLE SCRIPT URL
+        const API = "https://script.google.com/macros/s/AKfycbyj82gITbv-EVPZtq48G5uulYuqAY-mRu6WA91Y0BwESAlRBl9WOdne4xa7c_I5_25GPA/exec"; 
+
+        // Register the Service Worker
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+
+        // Load Classes from Google Sheet when the page opens
+        async function loadClasses() {
+            try {
+                const resp = await fetch(`${API}?action=getClassList`);
+                const list = await resp.json();
+                const sel = document.getElementById("classSel");
+                sel.innerHTML = '<option value="">-- Select Class --</option>';
+                list.forEach(c => sel.add(new Option("Class " + c, c)));
+            } catch (e) { document.getElementById("res").innerText = "Connection Error"; }
+        }
+
+        // Load specific subjects for the chosen class
+        async function loadSubs() {
+            const c = document.getElementById("classSel").value;
+            if (!c) return;
+            const resp = await fetch(`${API}?action=getSubjectsForClass&className=${c}`);
+            const data = await resp.json();
+            const div = document.getElementById("subList");
+            div.innerHTML = "";
+            document.getElementById("subArea").style.display = "block";
+            
+            data[0].split(',').forEach(s => {
+                div.innerHTML += `<div class="sub-item"><label><input type="checkbox" class="s-check" value="${s}"> ${s}</label></div>`;
+            });
+        }
+
+        // Send data to Google Sheets
+        async function submit() {
+            const btn = document.getElementById("subBtn");
+            const resDiv = document.getElementById("res");
+            const name = document.getElementById("name").value;
+            const phone = document.getElementById("phone").value;
+            const cName = document.getElementById("classSel").value;
+            const subs = Array.from(document.querySelectorAll('.s-check:checked')).map(c => c.value);
+
+            if(!name || phone.length !== 10 || subs.length === 0) {
+                alert("Please fill name, 10-digit phone, and select subjects.");
+                return;
+            }
+            
+            btn.disabled = true; btn.innerText = "Processing...";
+            resDiv.innerText = "Saving to server...";
+
+            try {
+                const payload = { action: 'processAdmission', name, phone, className: cName, selectedSubs: subs };
+                const resp = await fetch(API, { method: 'POST', body: JSON.stringify(payload) });
+                const result = await resp.json();
+                resDiv.innerText = result;
+                resDiv.style.background = result.includes("Success") ? "#e6fffa" : "#fff5f5";
+            } catch (e) {
+                resDiv.innerText = "Error connecting to database.";
+            }
+            btn.disabled = false; btn.innerText = "Submit Application";
+        }
+
+        loadClasses();
+    </script>
+</body>
+</html>
